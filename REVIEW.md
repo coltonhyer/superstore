@@ -17,9 +17,9 @@ Reserve Important for:
 
 - Skill text that admits a wrong reading: a term that gates an action with no
   definition (`approved`, `reviewed`, `recorded`, `current`, `independent`);
-  one situation that two sentences send to different outcomes; a step that
-  claims a repository effect without naming the check that proves it, or
-  without saying what its failure path leaves behind; a request word that is
+  one situation that two sentences send to different outcomes; a commit or promotion step
+  that does not say how to confirm it when the command can succeed without
+  recording anything, or does not say what its failure path leaves behind; a request word that is
   not approval (`preserve`, `save`, `commit`) left unnamed where approval is
   defined; a gate the text makes the agent re-run after the user has
   explicitly passed it, such as a second review or a second approval ask.
@@ -73,35 +73,26 @@ a skill description is not evidence. For a claim about history, paste the
   Important means here" lists. One situation that two sentences send
   to different outcomes is a finding; a sequence of steps under one trigger
   is not.
-- Every step that records, commits, or deletes names its proof: a command or
-  observable condition in both the Jujutsu and Git forms. "Verify that it
-  entered history" is not one. A commit is claimed only when the working copy
-  no longer changes the file and a new revision contains it. The step's
-  failure path says what it leaves behind for everything the success path
-  changes.
-- Every passage with a twin still agrees with it on every shared rule: the
-  approval-trigger rules of `delivery/specs` and `delivery/plans` (both delegate
-  post-approval commit and revise mechanics to
-  `plugins/delivery/references/okf-commit.md`); the recording check in
-  `implementing-plans`, its `execution-state.md`, and the Finish section of
-  `subagent-execution`; the execution gate in `implementing-plans` and
-  `subagent-execution`; the plan template's approved-specifications blob
-  citation and the plans skill; the Library skill's frontmatter table and the
-  frontmatter that `specs`, `plans`, and `execution-state.md` write; the README
-  tier lists and defaults and the skills and runner they describe. Name both
+- Every step that claims a commit says how to confirm it when the command can
+  succeed without recording anything, such as `jj describe` or an empty
+  `jj split`.
+- Every promotion or handoff commit step says what its failure path leaves
+  behind (changed files preserved intact, uncommitted status reported rather
+  than claiming readiness or completion).
+- Every passage with a twin still agrees with it on every shared rule: shared
+  OKF frontmatter fields and lifecycle rules across skills and references,
+  approval and autonomous-mode gates, and README skill lists, tier lists, and
+  runner defaults against the skills and runner they describe. Name both
   passages.
 - For each removed sentence that told the agent to do or not do something,
   name where that rule now lives or what retired it.
 - When a change removes or renames a skill, field, path, or term, search
   `plugins/`, `tests/`, `README.md`, both marketplace indexes, and every
   `plugin.json` for the old name.
-- A rule that restricts reading names what counts as a read (`head`, `cat`,
-  `show`, `diff`) and gives the filter command that replaces it.
 - Run every changed shell snippet that `tests/test_skill_commands.py` does not
   run (it runs every fenced `sh`, `bash`, or `shell` block in
   `plugins/*/skills/*/SKILL.md`, `plugins/*/skills/*/references/*.md`, and
-  `plugins/*/references/*.md`, plus the inline `grep` patterns it asserts
-  verbatim in the library and requirements skills) in a scratch repository with
+  `plugins/*/references/*.md`) in a scratch repository with
   `JJ_CONFIG=/dev/null JJ_EDITOR=false GIT_EDITOR=false` and stdin from
   `/dev/null`. A snippet that opens an editor, matches hyphenated slugs with
   `\b`, or needs GNU-only syntax without saying so is a finding.
@@ -117,31 +108,27 @@ a skill description is not evidence. For a claim about history, paste the
   where the prompt leaves two is a finding.
 - A fixture pair that must read as two versions differs in byte length; the
   runner keeps file times and `jj` keys its snapshot on size and time.
-- Fixtures satisfy the shapes the skills demand: library documents carry the
-  Library skill's frontmatter, a sample handoff note carries committed blob
-  citations, a Change line, and the fixed handoff headings, a file the case
-  expects to be changed exists at baseline, and no shared fixture already
-  performs the behavior under test.
+- Fixtures satisfy the shapes the specs demand: `delivery` documents carry
+  OKF frontmatter (`docs/specs/okf-documents.md`), a sample handoff note
+  satisfies `docs/specs/plan-execution.md`, a file the case expects to be
+  changed exists at baseline, and no shared fixture already performs the
+  behavior under test.
 
 ### Documents and records (`docs/specs/`, `docs/plans/`, `docs/notes/`, `evals/notebook/`)
 
-- Frontmatter follows the Library skill, and every link path resolves except
-  a `supersedes` target.
-- Every `path@revision`, committed blob citation (`<path>`, blob
-  `<12-char hash>`), and change id the change adds resolves:
-  `jj file show -r <revision> <path>`, `git cat-file -p <blob>` or
-  `git --git-dir="$(jj git root)" cat-file -p <blob>`, and `jj log -r <id>`.
-  Ids a writeup records as observed during a run are original observations.
-- A handoff note is its own revision with no other files. New handoff notes
-  live in `docs/notes/` by default and use `<plan-slug>-handoff.md`
-  (prefixing `YYYY-MM-DD-` when `<plan-slug>` is undated, and appending `-2`,
-  `-3`, ... on collision), committed blob
-  citations (`<path>, blob <12-char hash>`), a `Change` line without branch or
-  pre-merge commit hashes, Jujutsu change IDs, revision ranges, or scratch
-  paths, and the fixed headings (`Whole-change checks`, `Review outcomes and
-  dispositions`, `Incidental fixes`, `Limitations`, `Decisions for review`,
-  `Tactical decisions`); existing historical handoffs keep their original
-  revision citations and filenames.
+- Frontmatter follows `docs/specs/okf-documents.md`, and every link path
+  resolves except a `supersedes` target.
+- Every `path@revision` and change or commit id the change adds resolves
+  (`jj file show -r <revision> <path>`, `jj log -r <id>`, or the Git
+  equivalent). Ids a writeup records as observed during a run are original
+  observations.
+- New handoff notes (`type: handoff`) live in `docs/notes/` by default (or the
+  configured notes folder), cite relevant or implemented specs and any plan by
+  repository path or external identity, summarize applicable checks run and
+  results, review outcomes, incidental pre-existing fixes, known limits, and any
+  autonomous decisions (`docs/specs/autonomous-execution.md`), and completion
+  handoffs are committed cleanly without unrelated files. Existing historical
+  handoffs keep their original format.
 - Every sentence the change adds or edits that states commit order, counts,
   or ids agrees with `jj log`; ids a writeup records as observed during a
   run are exempt. A `BOOK.md` row matches its writeup's results table.

@@ -1,52 +1,25 @@
 ---
 name: verifying-changes
-description: Verify an explicit implementation change against its intended behavior and return current, scoped evidence without changing the implementation or recording completion.
+description: Check whether an existing change does what its spec, plan, or request says, and report current evidence without editing it. Use when asked to verify, confirm, or prove that a change works or is finished, outside an implementation run. To look for defects in a change, use reviewing-changes.
 ---
 
 # Verifying Changes
 
-Use this procedure for standalone verification, before an implementer records a
-change under sibling `delivery` execution skills (`implementing-plans` and
-`subagent-execution`), and for the assembled result after review edits —
-including both required fixes and optional `Non-blocking` code edits made while
-addressing review findings. It returns evidence to the caller; it does not fix
-code, record changes, or mark a task complete.
+Report what is true of the change now. Do not fix what you find and do not commit
+anything. The user decides what happens next.
 
-## Establish the subject
+1. **Pin the change.** Identify the exact revision, range, or working-copy edits.
+   If the request fits more than one, ask. To run a revision that is not checked
+   out, use a separate worktree or workspace so the user's edits neither move nor
+   leak into the result.
+2. **Pin the intent.** Use the specs, plan, and change checks the user names, or
+   the specs whose domain the change touches. If one is `draft` or `deprecated`,
+   say in the report that the change was checked against text that is not
+   approved. If there is no written intent, use the user's description and say so.
+3. **Verify.** Follow [verification rules](../../references/verification.md),
+   including the report format. Before handing a subagent any of the work, read
+   [delegation rules](../../references/delegation.md).
 
-Start with the approved intent and an explicit change scope. Inspect the actual
-diff and repository state, including unrecorded changes. State when either input
-is incomplete and limit the conclusion accordingly.
-
-Compare the intended behavior to the actual change, not merely to the
-implementer's summary. Select checks that fit the surface: behavioral or
-regression tests for code, validation for configuration, and structural or
-behavioral evaluation for documentation and skills. A passing happy-path test
-does not establish omitted boundary, failure, or integration behavior.
-
-Run existing, focused checks where they answer an open question. Do not rerun
-every prior check by default. Results apply only to the code state they tested:
-after any relevant edit — including required fixes or optional `Non-blocking`
-review edits before recording — rerun affected checks or report the earlier
-result as stale. If a required tool or check is unavailable, record the gap; it
-is not success.
-
-## Return evidence
-
-Report:
-
-- **Intent and scope:** checked behavior, revision or working-copy state, and
-  relevant paths.
-- **Established:** each behavior supported by current evidence.
-- **Checks:** exact commands or observations, results, and the state each
-  applies to.
-- **Failures and gaps:** failed, untested, stale, or unavailable checks and
-  the resulting uncertainty.
-- **Conclusion:** only what the evidence supports; say when correctness remains
-  unestablished.
-
-Leave the implementation and repository history unchanged. Return control to
-the caller to address failures, decide dispositions, record changes, or declare
-completion. For final verification, retain task evidence that still applies and
-rerun checks invalidated by later changes, unresolved concerns, required review
-fixes, or optional `Non-blocking` code edits.
+If the intent is incomplete or a check cannot run, finish the checks you can do
+and report the gap. Do not say the change works overall while any required check
+failed, is stale, or was not verified.

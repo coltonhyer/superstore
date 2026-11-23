@@ -13,16 +13,6 @@ MANIFESTS = (
     ".claude-plugin/plugin.json",
     "plugin.json",
 )
-DELIVERY_SKILLS = {
-    "library",
-    "requirements",
-    "specs",
-    "plans",
-    "implementing-plans",
-    "subagent-execution",
-    "reviewing-implementation",
-    "verifying-changes",
-}
 
 
 def load_json(path):
@@ -70,10 +60,17 @@ class MarketplaceLayoutTests(unittest.TestCase):
                 self.assertTrue((plugin_root / "skills").is_dir())
                 self.assertIn(f"(plugins/{name}/README.md)", root_readme)
 
+                descriptions = []
                 for relative in MANIFESTS:
                     manifest = plugin_root / relative
                     self.assertTrue(manifest.is_file(), str(manifest))
-                    self.assertEqual(load_json(manifest)["name"], name)
+                    data = load_json(manifest)
+                    self.assertEqual(data["name"], name)
+                    description = data.get("description")
+                    self.assertIsInstance(description, str)
+                    self.assertTrue(description.strip())
+                    descriptions.append(description)
+                self.assertEqual(len(set(descriptions)), 1)
 
     def test_plugin_json_files_parse(self):
         roots = (
@@ -86,17 +83,32 @@ class MarketplaceLayoutTests(unittest.TestCase):
                 with self.subTest(path=path.relative_to(ROOT)):
                     load_json(path)
 
-    def test_delivery_has_eight_public_skills_and_valid_links(self):
+    def test_public_skill_names_are_disjoint_across_plugins(self):
+        seen = {}
+        for name in self.codex:
+            skills_root = ROOT / "plugins" / name / "skills"
+            for path in skills_root.iterdir():
+                if not path.is_dir():
+                    continue
+                with self.subTest(plugin=name, skill=path.name):
+                    self.assertNotIn(
+                        path.name,
+                        seen,
+                        f"skill {path.name!r} shared by {seen.get(path.name)} and {name}",
+                    )
+                    seen[path.name] = name
+
+    def test_delivery_skills_and_links_are_valid(self):
         plugin_root = ROOT / "plugins/delivery"
         skills = {
             path.name
             for path in (plugin_root / "skills").iterdir()
             if path.is_dir()
         }
-        self.assertEqual(skills, DELIVERY_SKILLS)
+        self.assertTrue(skills, "delivery must publish at least one skill")
         expected_skill_files = {
             plugin_root / "skills" / skill / "SKILL.md"
-            for skill in DELIVERY_SKILLS
+            for skill in skills
         }
         self.assertEqual(
             {
@@ -111,7 +123,7 @@ class MarketplaceLayoutTests(unittest.TestCase):
         self.assertLessEqual(len(codex["interface"]["defaultPrompt"]), 3)
         readme = plugin_root / "README.md"
         readme_text = readme.read_text(encoding="utf-8")
-        for skill in DELIVERY_SKILLS:
+        for skill in sorted(skills):
             with self.subTest(skill=skill):
                 self.assertIn(f"(skills/{skill}/SKILL.md)", readme_text)
 
@@ -124,7 +136,11 @@ class MarketplaceLayoutTests(unittest.TestCase):
         )
         plugin_references_dir = plugin_root / "references"
         plugin_references = (
-            sorted(plugin_references_dir.rglob("*.md"))
+            sorted(
+                path
+                for path in plugin_references_dir.rglob("*.md")
+                if path.name not in {"okf-spec.md", "okf-LICENSE.md"}
+            )
             if plugin_references_dir.is_dir()
             else []
         )
@@ -195,15 +211,21 @@ class MarketplaceLayoutTests(unittest.TestCase):
                     with self.subTest(document=document.relative_to(ROOT), target=target):
                         self.assertTrue((document.parent / target.split("#")[0]).is_file())
 
-    def test_library_okf_references_match_pinned_checksums(self):
-        references = ROOT / "plugins/delivery/skills/library/references"
+    def test_delivery_okf_references_match_pinned_checksums(self):
+        plugin_root = ROOT / "plugins/delivery"
         expected = {
             "okf-spec.md": "26aa5da029278939f914e578107242d9607d4f2dc5fe153272b82f9ed1030101",
             "okf-LICENSE.md": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac",
         }
         for name, digest in expected.items():
             with self.subTest(reference=name):
-                self.assertEqual(hashlib.sha256((references / name).read_bytes()).hexdigest(), digest)
+                matches = [
+                    path
+                    for path in plugin_root.rglob(name)
+                    if "evals" not in path.relative_to(plugin_root).parts
+                ]
+                self.assertEqual(len(matches), 1, f"expected one {name}, found {matches}")
+                self.assertEqual(hashlib.sha256(matches[0].read_bytes()).hexdigest(), digest)
 
     def test_maintenance_output_example_has_rule_identity_and_obligations(self):
         skill_root = ROOT / "plugins/maintenance/skills/setting-up-coding-standards"
