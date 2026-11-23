@@ -1,5 +1,6 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "delivery",
+  "version": "0.3.0",
   "description": "Gather requirements, produce reviewed specs and plans, execute verified changes locally, and manage Open Knowledge Format documents in docs/."
 }
