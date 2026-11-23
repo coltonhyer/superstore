@@ -1,58 +1,105 @@
 ---
 type: spec
 title: "Plans, execution, and handoff history"
-description: "Defines per-change implementation plans, committed-document readiness gates, blob-pinned handoff notes, and implementation execution and review checks in the delivery plugin."
+description: "Defines how the delivery plugin validates approved specs, uses optional plans for complex work, executes directly to completion, verifies real behavior end-to-end, and summarizes results."
 status: stable
-verified: { by: human:Colton Hyer, at: 2026-11-22T01:42:41Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
 tags: [delivery-plugin, implementation-planning, code-review, verification, agent-skills]
-supersedes: docs/specs/spec-to-integration-plugin.md
 references: [docs/specs/okf-documents.md, docs/specs/specifications.md, docs/specs/review-loop.md, docs/specs/autonomous-execution.md]
 ---
 
 # Plans, execution, and handoff history
 
-## Summary
+## Introduction
 
-Plans and handoff notes record per-change history alongside living specifications (`docs/specs/specifications.md`). This spec owns planning, readiness gating, implementation execution checks, implementation review checks, and handoff recording across `plans`, `implementing-plans`, `subagent-execution`, `reviewing-implementation`, and `verifying-changes` in the `delivery` plugin.
+The `delivery` plugin turns approved specs into working changes using optional
+planning when complexity warrants it, direct implementation, real
+end-of-change behavioral verification, final review, and concise
+completion reporting. In this spec, "the system" means the `delivery` plugin
+as a whole.
 
-Document format, folder resolution, blob-hash computation and lookup commands, and OKF metadata rules live in `docs/specs/okf-documents.md`; review loop and disposition rules live in `docs/specs/review-loop.md`; interactive and autonomous gate rules live in `docs/specs/autonomous-execution.md`.
+A "plan" is a document splitting one substantial change into units of work. A
+"unit of work" is a planned unit or an independently delegated subtask. A
+"change check" is a change-specific check passed from requirements or spec work.
+A "pre-existing defect" is a defect present before the current change began. In
+delegated non-review work, "routine work" covers bounded lookups, mechanical
+edits, and running explicit test or check commands, "ordinary work" covers
+standard implementation and test authoring, and "high-risk work" covers
+diagnosis, behavioral end-to-end verification, and hard-to-reverse changes such
+as authentication, secrets, migrations, or public contracts.
 
-## Goals and non-goals
+Out of scope:
 
-Goals:
+- OKF schema, folders, statuses, and approval commits (`docs/specs/okf-documents.md`)
+- Requirements intake and spec authoring (`docs/specs/specifications.md`)
+- Fresh-context review loops and scope triage (`docs/specs/review-loop.md`)
+- Autonomous mode rules and decision reporting (`docs/specs/autonomous-execution.md`)
+- Naming specific model vendors or hardcoded model names
 
-- Keep change-scoped motivation, task definitions, file paths, and verification commands in plans and handoffs rather than crowding living specs.
-- Keep committed plan and handoff citations valid across history curation, rebase, and squash-merge.
-- Require committed, approved specs and plans before downstream planning or execution, and catch moved-symbol leftovers, inaccurate user docs, and tangled incidental fixes during review.
+## Requirements
 
-Non-goals:
+### R1: Approved input and optional planning
 
-- Pushing, creating pull or merge requests, merging, deploying, or publishing.
-- Collapsing `implementing-plans`, `subagent-execution`, and `verifying-changes` into one implementation skill.
+**User Story:** As a user, I want implementation to build only from approved specs and skip heavyweight plans on small changes, so that clarity stays high without bogging down routine work.
 
-## Requirements and expected behavior
+#### Acceptance Criteria
 
-### Plans and readiness gates
+1. IF a repository spec or plan file is `draft`, `deprecated`, invalid-status, uncommitted, or has uncommitted edits (or a repository plan lacks `status`) THEN the system SHALL refuse to use it and return it to its owning workflow regardless of verbal approval
+2. IF a committed repository spec without edits has no `status` or frontmatter, or a spec or plan is not a repository file, THEN the system SHALL use it only after explicit user approval, or under `docs/specs/autonomous-execution.md` in autonomous mode
+3. WHEN a change spans multiple components or migrations, has risky ordering, or the user asks for a plan THEN the system SHALL obtain an approved plan (or clean autonomous promotion under `docs/specs/autonomous-execution.md`) before changing code
+4. WHEN none of those planning triggers apply and the change is small and self-contained THEN the system SHALL allow building directly from approved specs without a plan once execution is requested, carrying change checks into verification
+5. WHILE in interactive mode, the system SHALL start implementation after a plan is written only upon separate explicit execution authorization, because plan approval alone does not authorize execution
 
-- **R1:** Each plan carries the per-change context (brief motivation and approach), exact tasks, relevant file paths and conventions, and concrete completion checks.
-- **R2:** New plans default to `YYYY-MM-DD-<name>.md` using the current date when first drafted (existing undated plans remain valid and edit in place). When a plan targets multiple specs, or targets an existing living spec that already has an earlier plan, give the new plan a change-scoped slug (`YYYY-MM-DD-<change-slug>.md`) so each change preserves its own plan and handoff history instead of overwriting earlier plans.
-- **R3:** An uncommitted or dirty repository spec is not plan-ready, and an uncommitted or dirty repository plan (or any repository spec it implements) is not execution-ready; each must be committed before a downstream plan or handoff pins its blob (non-repository specs and plans omit the blob hash).
-- **R4:** Committed plans and handoff notes never cite branch or pre-merge commit hashes, Jujutsu change IDs, or revision ranges; they pin cited repository specs and plans by repository path and 12-character Git blob hash (`<path>`, blob `<12-char hash>`), computed only from the post-approval committed blob per `docs/specs/okf-documents.md` (uncommitted execution scratch directories may still use revision identifiers).
-- **R5:** When any cited spec or plan is revised in place before merge, refresh its blob citation to the final committed blob; a mechanical citation-only refresh on a `stable` plan whose tasks and content are unchanged commits without flipping the plan to `draft` or re-requesting approval, and refreshes the plan's blob in any downstream handoff.
+### R2: Lightweight plan structure
 
-### Implementation execution and review checks
+**User Story:** As a user, I want any plan we write to focus on concrete outcomes and checks instead of bookkeeping, so that it stays useful without micromanaging execution.
 
-- **R6:** Implementation review flags any leftover re-export shim or importer still referencing a moved symbol's old path, except shims explicitly required by an approved compatibility requirement.
-- **R7:** Implementation review verifies factual claims made by changed user-facing documentation against the code.
-- **R8:** Only when a pre-existing defect blocks the task or is explicitly authorized (following the scope-fit rule in `docs/specs/review-loop.md` and the autonomous intent rule in `docs/specs/autonomous-execution.md` for any observable behavior change), execution lands the incidental fix in its own commit and calls it out separately in the handoff so history curation can split it cleanly; implementation review verifies that commit separation.
+#### Acceptance Criteria
 
-### Handoff notes and skill boundaries
+1. Each plan SHALL cover one independently integrable change and link each implemented spec by its repository path or external user-supplied identity
+2. Each plan SHALL state the motivation, overall approach, units of work with observable deliverables and dependencies, relevant files or constraints, and concrete completion checks covering every supplied change check
+3. A plan SHALL NOT record live execution progress
 
-- **R9:** Handoff notes resolve their folder through `docs/specs/okf-documents.md` (user path, then `AGENTS.md`/`CLAUDE.md` for handoffs or else notes, defaulting to `docs/notes/`) and are named `<plan-slug>-handoff.md` — prefixing `YYYY-MM-DD-` using the current execution date when `<plan-slug>` does not already start with `YYYY-MM-DD-` (including non-repository plans) — with no revision suffix, appending `-2`, `-3`, and so on before `.md` if a prior handoff with that filename already exists.
-- **R10:** Each handoff note cites its plan and every implemented repository spec by repository path and committed blob hash (when repository files), identifies the change on a `Change` line (issue, pull/merge request, or short description) rather than commit or revision ranges, and references review findings by finding ID and disposition without commit hashes or scratch paths.
-- **R11:** Each handoff note includes fixed `## Decisions for review` and `## Tactical decisions` headings (writing `none` when empty), classifying entries per `docs/specs/autonomous-execution.md`.
-- **R12:** `plans`, `implementing-plans`, `subagent-execution`, `reviewing-implementation`, and `verifying-changes` treat sibling skills in `delivery` as part of the same plugin without missing-sibling-plugin hedging, and load shared workflow rules from plugin-level shared references (`docs/specs/okf-documents.md`).
+### R3: Direct execution
 
-### Verification before recording
+**User Story:** As a user, I want capable agents free to explore, edit, commit, and delegate sensibly during implementation, so that execution moves smoothly without mechanical friction.
 
-- **R13:** Implementation execution verifies each scoped task change through `verifying-changes` before recording the task locally, and verifies the assembled whole change before final handoff; failed checks return to the implementation loop, and missing or stale evidence never counts as a passing result.
+#### Acceptance Criteria
+
+1. WHEN executing approved work THEN the system SHALL leave file order, exploration strategy, commit grouping, and whether to delegate to the implementing agent within the guardrails below
+2. IF a plan conflicts with an implemented spec THEN the system SHALL follow the spec
+3. The system SHALL leave unrelated user changes in the working copy untouched
+4. The system SHALL fix a pre-existing defect only when blocking or authorized, obtaining a user decision first (or handling under `docs/specs/autonomous-execution.md`) if observable behavior changes
+5. The system SHALL NOT push, open pull or merge requests, merge, or deploy
+6. WHEN delegating independent tasks in parallel THEN the system SHALL keep modified file sets disjoint and recover from failures or escalate without silently skipping work
+7. WHEN an implemented spec or plan must change mid-execution THEN the system SHALL pause affected work until the revised document is approved under `docs/specs/okf-documents.md`
+8. IF execution cannot complete THEN the system SHALL stop cleanly and report what blocked it without claiming completion
+9. WHEN a unit of work completes before dependent work builds on it THEN the system SHALL confirm its deliverable and unit-scoped checks pass, resolving failures before starting dependent work
+10. The system SHALL allow optional checkpoint review under `docs/specs/review-loop.md` after a shared-contract, migration, or otherwise risky unit without requiring per-unit review on every unit or replacing completion review
+11. WHEN delegating non-review subtasks across delivery with selectable controls THEN the system SHALL set available tier or effort to task risk (low routine, balanced ordinary, strongest permitted high-risk) instead of inheriting by default
+
+### R4: End-of-change behavioral verification
+
+**User Story:** As a user, I want verification to trace the real implemented behavior end-to-end against my specs, so that passing an isolated unit test never hides a broken path.
+
+#### Acceptance Criteria
+
+1. WHEN verifying a change THEN the system SHALL inspect the actual diff and live state, tracing real execution paths, edge cases, and callers against approved intent and change checks rather than relying solely on isolated unit tests
+2. WHEN a change is edited after a check ran THEN the system SHALL rerun affected checks or report earlier results as stale
+3. IF a required check cannot be run or scope or intent is incomplete THEN the system SHALL report the exact gap and never count it as a pass
+4. A verification report SHALL claim only what live evidence establishes, naming the state inspected, checks run with results, and any failed, stale, or unverified areas
+5. WHILE verifying, the system SHALL NOT alter implementation code or commit changes
+6. WHEN a user asks for verification outside an execution run THEN the system SHALL verify the named change under the same evidence rules
+
+### R5: Final review and completion reporting
+
+**User Story:** As a user, I want a final check and a clear summary of what was built, checked, and decided, so that I can trust finished work quickly.
+
+#### Acceptance Criteria
+
+1. WHEN implementation work finishes THEN the system SHALL run whole-change verification and the completion review gate under `docs/specs/review-loop.md`
+2. The system SHALL NOT report a change ready while any required check failed, is stale, or could not run, or without a clean completion review
+3. WHEN finishing a change THEN the system SHALL deliver a concise completion summary covering what changed, checks run and results, known limits, incidental pre-existing fixes, and any autonomous decisions (`docs/specs/autonomous-execution.md`)
+4. WHEN finishing a substantial multi-part change, an autonomous run, or when asked for a durable record THEN the system SHALL write one `type: handoff` note in the notes folder citing implemented specs and any plan by repository path or external identity
+5. A handoff note SHALL summarize checks run and results, review outcomes, incidental pre-existing fixes, known limits, and any autonomous decisions under `docs/specs/autonomous-execution.md`
+6. WHEN a handoff note is written THEN the system SHALL commit it cleanly without unrelated files, leaving the note intact and reporting the failure without claiming completion if committing fails
