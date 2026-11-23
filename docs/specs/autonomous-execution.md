@@ -1,53 +1,71 @@
 ---
 type: spec
 title: "Opt-in autonomous execution and decision triage"
-description: "Defines interactive approval defaults, explicit autonomous execution opt-in, gate stand-ins, machine-confirmed verification, and Decisions for review carry-over across delivery."
+description: "Defines interactive approval defaults, explicit autonomous opt-in gates, safe failure halts, and separated human-audit decision visibility across delivery."
 status: stable
-verified: { by: human:Colton Hyer, at: 2026-11-22T00:33:29Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
 tags: [delivery-plugin, autonomous-execution, specifications, implementation-planning, agent-skills]
 references: [docs/specs/okf-documents.md, docs/specs/specifications.md, docs/specs/review-loop.md, docs/specs/plan-execution.md]
 ---
 
 # Opt-in autonomous execution and decision triage
 
-## Summary
+## Introduction
 
-This spec defines the boundary between interactive human-gated execution (the default) and explicitly authorized unattended execution across the `delivery` plugin, together with how unresolved intent choices are triaged and carried forward to human review. Shared autonomous gate stand-in rules live in plugin-level shared references bundled with `delivery` rather than duplicated across skills.
+Every `delivery` approval gate waits for the user unless the user explicitly
+authorizes an unattended run up front. An unattended run relies on approved
+requirements and clean fresh review, halts cleanly on blockers, and surfaces
+non-obvious choices apart from routine implementation decisions so the user can
+audit quickly afterward.
 
-## Goals and non-goals
+In this spec, "the system" means the `delivery` plugin's skills. Interactive mode
+is the default, in which approval gates — requirements approval, spec
+approval, plan approval when a plan is used, and execution authorization (always
+separate after a plan, or a build request without one) — wait
+for explicit user sign-off. Autonomous mode is a run the user explicitly
+authorized to proceed through to completion without approval prompts.
+`Decisions for review` holds choices that change what is delivered, while
+`Tactical decisions` holds routine implementation choices made without asking.
 
-Goals:
+Out of scope:
 
-- Keep interactive human approval strictly the default at every gate unless the user explicitly authorizes unattended execution.
-- Support explicitly authorized unattended runs from vetted requirements to a recorded local change without waiving independent agent review.
-- Surface every autonomous intent resolution and out-of-scope delivery choice prominently for post-run human review.
+- OKF `verified` formatting (`docs/specs/okf-documents.md`)
+- Requirements elicitation and spec format (`docs/specs/specifications.md`)
+- Fresh-context review loops (`docs/specs/review-loop.md`)
+- Planning, implementation, verification, and handoffs (`docs/specs/plan-execution.md`)
 
-Non-goals:
+## Requirements
 
-- Pushing, creating pull or merge requests, merging, deploying, or publishing after an autonomous run finishes.
-- Waiving independent agent review or promoting drafts on author self-review in autonomous mode.
+### R1: Opt-in
 
-## Requirements and expected behavior
+**User Story:** As a user, I want approval gates to wait for my sign-off unless unattended execution is explicitly authorized for the run, so that nothing is approved or started by accident.
 
-### Approval default and opt-in boundary
+#### Acceptance Criteria
 
-- **R1:** Interactive human approval is the default at every gate; autonomous mode applies only when the user explicitly authorizes unattended end-to-end execution (for example, explicitly delegating spec, plan, and execution approvals in advance). Ordinary multi-stage requests (*"implement this ticket end-to-end"*, *"take this spec to code"*, *"preserve"*, *"save"*, *"commit"*) never waive interactive approval.
+1. WHILE unattended execution is not explicitly authorized for the run, the system SHALL wait for explicit user approval at every approval gate
+2. The system SHALL recognize explicit unattended authorization only when stated directly by the user or passed explicitly by an authorized orchestrator or run configuration
+3. WHEN a prompt uses multi-stage phrasing such as "implement this ticket end-to-end" or "take this spec to code" THEN the system SHALL NOT treat it as authorization for autonomous mode
+4. WHEN a request asks to preserve, save, or commit a document THEN the system SHALL NOT treat it as authorization for autonomous mode
 
-### Gate and event stand-ins
+### R2: Replacing human approval when unattended
 
-| ID | Gate or event | Interactive mode (default) | Opt-in autonomous mode |
-| --- | --- | --- | --- |
-| R2 | Requirements input | Approved via `requirements` summary; an issue or rough request is not approval. | Vetted requirements explicitly supplied as approved with the autonomous authorization skip elicitation; contradictory or incomplete requirements halt. |
-| R3 | Spec or plan approval | Explicit user approval sets `status: stable` and writes `verified: { by: human:<approver>, at: <UTC> }` (omitting `verified` when the configured VCS user name is empty or contains reserved YAML punctuation per `docs/specs/okf-documents.md`). | A clean independent review round (`docs/specs/review-loop.md`) sets `status: stable` and writes `verified: { by: process:delivery-autonomous, at: <UTC> }` (OKF `machine-confirmed`, never `human:`). No agent review is waived. |
-| R4 | Downstream consumption of machine-confirmed docs | An interactive gate encountering a `status: stable` spec or plan verified only by a non-`human:` actor flags it and routes confirmation through the owning workflow (`specs` or `plans`) to obtain explicit user approval, update `verified` per R3 (removing `verified` with a note if VCS `user.name` is empty or invalid), and commit without re-running review when content is unchanged (refreshing any dependent plan's spec blob per `docs/specs/plan-execution.md`). | Proceeds within the authorized autonomous run. |
-| R5 | Execution authorization | Requires explicit execution authorization separate from plan approval. | Authorized up front by the autonomous opt-in once the plan passes its clean independent review round. |
-| R6 | Choice or finding requiring user intent | `Elevated` (`docs/specs/review-loop.md`); blocks approval until the user answers. | Resolve with the most conservative option satisfying the requirements, record under `Decisions for review`, and never mark as human-approved. |
-| R7 | Spec or plan revision during execution | Pause affected work until user re-approves. | Resume after the revised document passes its clean independent review round. |
-| R8 | Unconverged gate, unrecovered reviewer failure (`docs/specs/review-loop.md`), or contradictory requirements | Stop before promotion; leave draft as uncommitted `draft`, retain execution scratch if any, and report the blocker. | Halt before promotion; leave draft as uncommitted `draft` (never promote to `stable`), retain execution scratch if any, and report the blocker with all accumulated `Decisions for review`. |
-| R9 | Unresolved verification failure (when task fix-and-reverify cannot clear a check) or commit/recording failure | Stop immediately and do not proceed downstream; retain execution scratch for execution or handoff failures; for a spec or plan commit failure after promotion edits, leave every file the commit step changed in place with its new status and report them uncommitted and not downstream-ready. | Same halt and file-preservation rule, plus emit all accumulated `Decisions for review` in the halt report. |
+**User Story:** As a user running unattended, I want independent checks to stand in for my sign-off without guessing missing intent, so that execution proceeds safely without manual prompts.
 
-### Decision carry-over and classification
+#### Acceptance Criteria
 
-- **R10:** Autonomous `specs` and `plans` emit `Decisions for review` in their stage reports; execution records both prior-stage and execution `Decisions for review` in execution state alongside `Tactical decisions`; any autonomous halt report or spec/plan-only autonomous run emits all accumulated `Decisions for review` alongside its status or blocker.
-- **R11:** `Decisions for review` holds only choices that change what the change delivers — an out-of-scope addition (excluding tests and docs of the change itself), a departure from a requirement, any intent choice or finding not resolved by the user, or an unstated caller- or operator-visible behavior that does not follow directly from a stated requirement — each framed as one plain question with options considered, chosen option, reason, and evidence.
-- **R12:** `Tactical decisions` holds everything else — test mechanics, internal code structure, review-process steps, and observable effects that follow directly from a stated requirement — one line each with evidence.
+1. WHILE in autonomous mode, the system SHALL require explicitly approved requirements before unattended spec drafting, halting if requirements are missing, unapproved, contradictory, or incomplete
+2. WHILE in autonomous mode, the system SHALL NOT skip explicit human approval when planning or building from a supplied repository spec lacking `status` or frontmatter, or a non-repository spec or plan, halting unless explicitly approved up front
+3. WHILE in autonomous mode, the system SHALL substitute a clean independent review (`docs/specs/review-loop.md`) for human approval before promoting a spec or plan with autonomous `verified` metadata (`docs/specs/okf-documents.md`)
+4. WHEN a spec (and plan, when used) is promoted in autonomous mode THEN the system SHALL proceed to execution without separate execution authorization
+
+### R3: Conservative choices, safe halts, and decision visibility
+
+**User Story:** As a user, I want unattended runs to pick conservative options, halt cleanly on failures, and separate product choices from routine ones, so that I can audit fast.
+
+#### Acceptance Criteria
+
+1. WHEN a choice needs user intent in autonomous mode (except an unresolved final-round blocker, which halts) THEN the system SHALL take the most conservative option satisfying approved requirements and re-review any resulting spec, plan, or code edit
+2. IF an entry or approval gate fails, a review halts (`docs/specs/review-loop.md`), a promotion commit fails, or required verification fails THEN the system SHALL halt without claiming readiness, leaving any unpromoted `draft` or failed edits intact
+3. WHEN an autonomous run halts THEN the system SHALL report the blocker and include every accumulated `Decisions for review` entry in full
+4. The system SHALL list choices that change delivered behavior, scope beyond tests or documentation, or caller-visible behavior under `Decisions for review` (question, options, choice, reason, and evidence) in stage reports and any handoff note
+5. The system SHALL list consequential routine implementation choices under `Tactical decisions`, one line each with evidence, in autonomous stage reports and any handoff note

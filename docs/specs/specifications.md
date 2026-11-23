@@ -1,53 +1,128 @@
 ---
 type: spec
 title: "Living specifications"
-description: "Defines how the delivery plugin turns approved requirements into short, present-tense living specifications organized by enduring domain."
+description: "Defines how the delivery plugin turns approved requirements into short living specifications organized by enduring domain."
 status: stable
-verified: { by: human:Colton Hyer, at: 2026-11-20T23:33:47Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
 tags: [delivery-plugin, specifications, requirements, agent-skills]
-supersedes: docs/specs/planning-plugin.md
 references: [docs/specs/okf-documents.md, docs/specs/review-loop.md, docs/specs/plan-execution.md, docs/specs/autonomous-execution.md]
 ---
 
 # Living specifications
 
-## Summary
+## Introduction
 
-Specs are the target of the code: present-tense intended behavior, non-goals, and constraints for an enduring capability or domain. Code is the current truth. Plans and handoff notes are the per-change history.
+A spec states what the code must do: the target behavior of one enduring
+domain. This spec covers how the `delivery` plugin gathers requirements and
+scopes, writes, revises, and splits specs. A criterion that asks for the
+user's decision or approval describes an interactive run;
+`docs/specs/autonomous-execution.md` states what stands in for the user in an
+unattended run.
 
-This spec owns how `requirements` and `specs` in the `delivery` plugin structure, scope, revise, and split living specifications. Document format, folder resolution, status and verification metadata, and commit checks live in `docs/specs/okf-documents.md`; spec review lives in `docs/specs/review-loop.md`; autonomous approval stand-ins live in `docs/specs/autonomous-execution.md`.
+In this spec, "the system" means the `delivery` plugin, and a spec is
+"current" when its `status` is `stable` or absent. The Rewrite Test asks
+whether a replacement that changed or dropped a detail would break a user, a
+caller, a neighboring domain, or a load-bearing architectural constraint,
+leaving tuning knobs, version pins, and internal plumbing in code or
+configuration. The requirement keyword is `SHALL`. EARS is the Easy Approach to
+Requirements Syntax, whose sentence forms are `WHEN … THEN`, `IF … THEN`,
+`WHILE`, `WHERE`, and a sentence with no condition.
 
-## Goals and non-goals
+Out of scope:
 
-Goals:
+- OKF frontmatter schema, folders, statuses, and approval commits (`docs/specs/okf-documents.md`)
+- Fresh-context spec review (`docs/specs/review-loop.md`)
+- Planning, execution, verification, and handoffs (`docs/specs/plan-execution.md`)
+- Bulk migration of older specs
+- A drift-report skill
+- Subagent tier and effort sizing (`docs/specs/review-loop.md`, `docs/specs/plan-execution.md`)
 
-- Keep specs short, present-tense, and purely behavioral so a reader who does not know the code can restate what must be true and why.
-- Keep each enduring capability in one living spec rather than scattering overlapping deltas across per-change specs.
-- Surface every author-resolved trade-off explicitly rather than burying behavioral choices in prose.
+## Requirements
 
-Non-goals:
+### R1: One living spec per domain
 
-- Requiring a bulk upfront migration or compression of historical specs in existing repositories.
-- Standalone `drift-report` or multi-reviewer brainstorm challenge skills.
-- Redesigning model-tier or named-model selection guidance.
+**User Story:** As a maintainer, I want each domain's behavior kept in one living spec, so that I always know where the current target is written.
 
-## Requirements and expected behavior
+#### Acceptance Criteria
 
-### Domain lifecycle and author choices
+1. WHEN a change alters behavior owned by a current spec or an in-progress `draft` spec THEN the system SHALL edit that spec in place and create no new file, except for an agreed split or merge
+2. WHEN neither a current spec nor an in-progress `draft` spec's `description` owns the behavior THEN the system SHALL create a new spec whose file name is a noun that names the domain
+3. WHEN the system creates a new spec THEN the system SHALL tell the user why no existing spec covers the behavior
+4. IF a change does not touch an older spec's domain THEN the system SHALL leave that spec in its existing shape
+5. WHEN a change touches the domain of a spec written in an earlier format THEN the system SHALL bring that spec into the current format in place, or merge several such specs into one that names them in `supersedes`
 
-| ID | Scenario | Expected outcome |
-| --- | --- | --- |
-| R1 | A change alters behavior already owned by a current spec | Revise that spec in place (flip to `draft`, drop `verified`, run spec review per `docs/specs/review-loop.md`, re-approve or complete the autonomous approval gate in `docs/specs/autonomous-execution.md`, commit as `stable`); create no new spec file. |
-| R2 | No current spec's `description` owns the capability | Create a new spec named after the domain (noun), not the change (verb), and state in the review and approval summary (or autonomous stage report and handoff note) why no existing spec covers it. |
-| R3 | Adding a change would stretch a spec's one-sentence `description` to an unrelated concern or make it unwieldy to verify in one sitting | Propose splitting the spec along the domain seam using `supersedes` rather than appending unrelated behavior. |
-| R4 | A choice changes observable behavior, skipped or performed work, or caller-visible trade-offs | Require user intent (or follow the autonomous intent-resolution rule in `docs/specs/autonomous-execution.md`); never treat it as a silent internal choice. |
-| R5 | The author resolves a genuinely internal choice without asking | List it explicitly with what it traded away in the review and approval summary (or under `Tactical decisions` in the autonomous stage report and handoff note), never buried silently in spec prose. |
+### R2: Splitting a spec
 
-### Format and content constraints
+**User Story:** As a maintainer, I want a spec split only along a clean seam, so that related rules stay together and specs do not multiply.
 
-- **R6:** Each spec describes present-tense target behavior, non-goals, and constraints for one enduring capability, with flat, individually verifiable requirements (`R1`, `R2`, ...); plans, handoffs, and review findings cite requirements as `<spec-slug>:R#` against a pinned spec blob, while sibling living specs reference one another by path and capability rather than requirement number.
-- **R7:** Behavior that varies across runtime triggers, inputs, or states leads with a compact `Scenario | Expected outcome` table instead of burying branches in prose; standalone triggered behaviors use Given / When / Then where clear (with `Then` describing an externally observable outcome), and triggerless rules sit in a short list.
-- **R8:** A spec names no internal implementation file paths, line numbers, or test names, includes no separate `Verification` section, and has no mandatory `Deployment and data effects` section; externally observable contract paths and OKF frontmatter paths are allowed.
-- **R9:** Approved observable acceptance criteria from requirements (`Definition of done`) live inline under requirements and expected behavior; change-scoped narrative (why this delta happens now, migration steps, exact files, and concrete test commands) belongs in the plan (`docs/specs/plan-execution.md`), and alternatives appear only when their rationale has lasting value.
-- **R10:** Existing historical specs in a repository require no upfront compression; a domain consolidates into a living spec when a change touches it.
-- **R11:** `requirements` and `specs` treat sibling skills in `delivery` as part of the same plugin without missing-sibling-plugin hedging, and load shared workflow rules from plugin-level shared references (`docs/specs/okf-documents.md`).
+#### Acceptance Criteria
+
+1. WHILE two concepts share invariants, change the same lifecycle, or cannot be understood apart, the system SHALL keep them in one spec
+2. WHEN each part of a spec has its own reason to change and the parts meet at a boundary that fits in one sentence THEN the system SHALL propose a split
+3. WHEN a spec is split THEN each replacement spec SHALL name the spec it replaces in `supersedes`
+4. WHEN a request spans unrelated domains THEN the system SHALL propose the split before drafting
+
+### R3: Choices that belong to the user
+
+**User Story:** As a user, I want every choice that affects what I get to be mine, so that a spec never commits me to behavior I did not approve.
+
+#### Acceptance Criteria
+
+1. WHEN a choice would change observable behavior, the work performed or skipped, or a trade-off a caller can see THEN the system SHALL obtain the user's decision
+2. WHEN the system makes an internal choice without asking THEN the system SHALL list that choice and what it traded away when it asks for approval
+3. WHEN an unresolved decision must wait across sessions THEN the system SHALL record it in a note rather than inside the spec
+
+### R4: What a spec holds
+
+**User Story:** As a reader, I want a spec to hold only what matters outside the code, so that I can read it quickly and trust that every line is binding.
+
+#### Acceptance Criteria
+
+1. The system SHALL include a detail in a spec only when it passes the Rewrite Test
+2. WHEN an external user, caller, neighboring domain, or load-bearing contract depends on an exact value THEN the spec SHALL state that value, leaving tuning knobs, version pins, and internal defaults in code or configuration
+3. A spec SHALL NOT contain goals, rejected alternatives, open questions, a `Verification` section, a `Definition of done` section, or the story of a change, unless a user template or repository convention requires that heading
+4. A spec SHALL NOT contain internal implementation paths, line numbers, test names, or code walkthroughs, other than frontmatter paths, sibling-spec boundary references, and paths that are part of an external contract
+5. WHEN a draft goes to review THEN the draft SHALL contain no template comment, unfilled placeholder, or empty section
+
+### R5: Spec format
+
+**User Story:** As a reader or an agent, I want every spec in one familiar format, so that I can find, cite, and check any requirement without learning a new layout.
+
+#### Acceptance Criteria
+
+1. WHEN the user supplies a template THEN the system SHALL follow that template
+2. WHEN the user supplies no template and the repository has its own established spec convention THEN the system SHALL follow that convention
+3. WHEN neither a user template nor a repository convention applies THEN the system SHALL write the spec as an `Introduction`, numbered requirements under `Requirements`, and an optional `Constraints` section
+4. WHERE the default format applies, each requirement SHALL have a heading of the form `### R<number>: <short title>`, numbered from 1
+5. WHERE the default format applies, each requirement SHALL hold exactly one user story in the form `As a <role>, I want <capability>, so that <benefit>`
+6. WHERE the default format applies, each requirement SHALL list its acceptance criteria as numbered sentences
+7. WHERE the default format applies, each acceptance criterion SHALL be one sentence in EARS form stating one obligation and using the requirement keyword exactly once
+8. WHERE the default format applies, the subject of each acceptance criterion SHALL be the system or a part of the product that a user can observe
+9. WHERE the default format applies, the `Introduction` SHALL say what the spec covers and what is out of scope, naming by path the sibling spec that owns each excluded area when one exists
+10. WHERE the default format applies, the `Constraints` section SHALL hold only load-bearing architectural constraints and external contracts or limits, excluding observed repository configuration or version pins unless explicitly approved as binding
+11. WHERE the default format applies, each constraint group under `Constraints` SHALL have a heading of the form `### C<number>: <short title>`, numbered from 1, holding numbered statements and indented tables where exact values or mappings are needed
+
+### R6: Citations and sibling specs
+
+**User Story:** As a planner or reviewer, I want stable references to requirements, so that a plan, note, or finding points clearly at the spec behavior it concerns.
+
+#### Acceptance Criteria
+
+1. Each spec SHALL expose stable requirement and constraint identifiers (`<spec-slug>:R#`, `<spec-slug>:R#.#`, `<spec-slug>:C#`, `<spec-slug>:C#.#`) and section names against its repository path for downstream plans, handoffs, and reviews
+2. A spec SHALL refer to a sibling spec by its repository path and a one-sentence statement of the boundary
+3. A spec SHALL NOT repeat a sibling spec's rules or cite its requirement numbers
+
+### R7: Requirements intake
+
+**User Story:** As a user, I want one intake for any kind of work, so that features, fixes, and captures of existing behavior all reach a spec the same way.
+
+#### Acceptance Criteria
+
+1. WHEN a user brings a behavioral feature change, a bug fix, or a capture of existing behavior THEN the system SHALL take it through one intake that ends in one summary
+2. The summary SHALL keep the whole-change `Definition of done`
+3. WHEN the system captures existing code THEN the system SHALL describe its external behavior using the Rewrite Test and not summarize its internals
+4. WHEN a whole-change `Definition of done` reaches the spec stage THEN the system SHALL turn its lasting observable criteria into acceptance criteria and pass its change checks to implementation and verification (`docs/specs/plan-execution.md`)
+5. WHEN a question about current repository behavior can be answered from the repository THEN the system SHALL answer it from the repository before asking the user
+6. WHEN a user brings a change or bug fix THEN the system SHALL include in the summary what happens today, or "nothing handles this today" for a new feature, beside what changes
+7. WHILE in interactive mode, the system SHALL obtain explicit user approval of the requirements summary before drafting a material spec change, unless the user explicitly approves a spec draft with an unedited clean review (`docs/specs/review-loop.md`)
+8. WHILE gathering requirements, the system SHALL search document folders only when earlier documents are plausibly relevant to the request
