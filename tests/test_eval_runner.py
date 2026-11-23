@@ -107,10 +107,98 @@ def eval_case(**overrides) -> EvalCase:
     return EvalCase(**values)
 
 
-def delivery_case(skill: str, identifier: int) -> EvalCase:
+def make_sample_plugin(root: Path) -> Path:
+    """Create a self-contained plugin under `root` for runner-mechanics tests."""
+    plugin = root / "sample-plugin"
+    specs_evals = plugin / "skills/specs/evals/files"
+    specs_evals.mkdir(parents=True)
+    (plugin / "skills/specs/SKILL.md").write_text(
+        "---\nname: specs\ndescription: Sample specs skill.\n---\n\n# Specs\n",
+        encoding="utf-8",
+    )
+    (plugin / "skills/requirements/evals").mkdir(parents=True)
+    (plugin / "skills/requirements/SKILL.md").write_text(
+        "---\nname: requirements\ndescription: Sample requirements skill.\n---\n\n# Requirements\n",
+        encoding="utf-8",
+    )
+    (specs_evals / "baseline.txt").write_text("baseline\n", encoding="utf-8")
+    (specs_evals / "approved-spec.md").write_text("# Approved spec\n", encoding="utf-8")
+    (specs_evals / "unrelated-readme.md").write_text("# Readme\n", encoding="utf-8")
+    (plugin / "skills/specs/evals/evals.json").write_text(
+        json.dumps(
+            {
+                "skill_name": "specs",
+                "evals": [
+                    {
+                        "id": 1,
+                        "prompt": "Capture behavior.",
+                        "expected_output": "Expected",
+                        "expectations": ["Criterion"],
+                        "skills": ["requirements"],
+                    },
+                    {
+                        "id": 2,
+                        "prompt": "Revise spec.",
+                        "expected_output": "Expected",
+                        "expectations": ["Criterion"],
+                    },
+                    {
+                        "id": 3,
+                        "prompt": "Check spec.",
+                        "expected_output": "Expected",
+                        "expectations": ["Criterion"],
+                    },
+                    {
+                        "id": 7,
+                        "prompt": "Promote approved draft.",
+                        "expected_output": "Expected",
+                        "expectations": ["Criterion"],
+                        "files": [
+                            {
+                                "source": "files/baseline.txt",
+                                "target": "baseline.txt",
+                                "state": "baseline",
+                            },
+                            {
+                                "source": "files/approved-spec.md",
+                                "target": "docs/specs/approved-spec.md",
+                                "state": "working",
+                            },
+                            {
+                                "source": "files/unrelated-readme.md",
+                                "target": "README.md",
+                                "state": "working",
+                            },
+                        ],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (plugin / "skills/requirements/evals/evals.json").write_text(
+        json.dumps(
+            {
+                "skill_name": "requirements",
+                "evals": [
+                    {
+                        "id": 1,
+                        "prompt": "Gather requirements.",
+                        "expected_output": "Expected",
+                        "expectations": ["Criterion"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return plugin
+
+
+def plugin_case(plugin_root: Path, skill: str, identifier: int) -> EvalCase:
     return next(
         case
-        for case in runner.load_cases(DELIVERY)
+        for case in runner.load_cases(plugin_root)
         if (case.skill, case.identifier) == (skill, identifier)
     )
 
@@ -194,11 +282,13 @@ class EvalCaseTests(unittest.TestCase):
         )
 
     def test_additional_skills_are_scoped_to_the_declaring_case(self):
-        self.assertEqual(
-            delivery_case("specs", 1).skills,
-            ("specs", "requirements"),
-        )
-        self.assertEqual(delivery_case("specs", 2).skills, ("specs",))
+        with tempfile.TemporaryDirectory() as temporary:
+            plugin = make_sample_plugin(Path(temporary))
+            self.assertEqual(
+                plugin_case(plugin, "specs", 1).skills,
+                ("specs", "requirements"),
+            )
+            self.assertEqual(plugin_case(plugin, "specs", 2).skills, ("specs",))
 
     def test_coding_standards_check_fixture_depends_on_source_content(self):
         fixture = (
@@ -392,6 +482,11 @@ class WorkspaceTests(unittest.TestCase):
     def test_case_local_skill_fixture_replaces_only_its_listed_skill(self):
         with tempfile.TemporaryDirectory() as temporary:
             plugin = Path(temporary) / "plugin"
+            (plugin / "skills/specs").mkdir(parents=True)
+            (plugin / "skills/specs/SKILL.md").write_text(
+                "---\nname: specs\ndescription: Sample specs skill.\n---\n\n# Specs\n",
+                encoding="utf-8",
+            )
             definition_dir = plugin / "skills/specs/evals"
             fixture = definition_dir / "files/debugging"
             fixture.mkdir(parents=True)
@@ -418,7 +513,7 @@ class WorkspaceTests(unittest.TestCase):
             case = runner.load_cases(plugin)[0]
 
             prepared = runner.prepare_workspace(
-                ROOT, DELIVERY, case, Path(temporary) / "workspace"
+                ROOT, plugin, case, Path(temporary) / "workspace"
             )
 
             self.assertIn("# Fixture", (prepared.workspace / ".eval/skills/debugging/SKILL.md").read_text(encoding="utf-8"))
@@ -427,7 +522,9 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_case_local_skill_fixture_is_absent_from_following_case(self):
         with tempfile.TemporaryDirectory() as temporary:
-            first_definition = Path(temporary) / "first"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            first_definition = temp / "first"
             fixture = first_definition / "files/debugging"
             fixture.mkdir(parents=True)
             (fixture / "SKILL.md").write_text("# Fixture\n", encoding="utf-8")
@@ -436,11 +533,11 @@ class WorkspaceTests(unittest.TestCase):
                 definition_dir=first_definition,
                 skill_fixtures={"debugging": Path("files/debugging")},
             )
-            runner.prepare_workspace(ROOT, DELIVERY, first, Path(temporary) / "first-workspace")
+            runner.prepare_workspace(ROOT, plugin, first, temp / "first-workspace")
             second = eval_case(skills=("specs",))
 
             prepared = runner.prepare_workspace(
-                ROOT, DELIVERY, second, Path(temporary) / "second-workspace"
+                ROOT, plugin, second, temp / "second-workspace"
             )
 
             self.assertFalse((prepared.workspace / ".eval/skills/debugging").exists())
@@ -451,6 +548,7 @@ class WorkspaceTests(unittest.TestCase):
             plugin = Path(temporary) / "plugin"
             evals = plugin / "skills/specs/evals"
             evals.mkdir(parents=True)
+            (plugin / "skills/specs/SKILL.md").write_text("# Specs\n", encoding="utf-8")
 
             def definition(mapping):
                 return {
@@ -488,38 +586,40 @@ class WorkspaceTests(unittest.TestCase):
             )
             case = runner.load_cases(plugin)[0]
             with self.assertRaisesRegex(ValueError, "escapes the case directory"):
-                runner.prepare_workspace(ROOT, DELIVERY, case, Path(temporary) / "workspace")
+                runner.prepare_workspace(ROOT, plugin, case, Path(temporary) / "workspace")
 
             linked.unlink()
             linked.mkdir()
             (linked / "SKILL.md").symlink_to(outside / "SKILL.md")
             with self.assertRaisesRegex(ValueError, "escapes the case directory"):
-                runner.prepare_workspace(ROOT, DELIVERY, case, Path(temporary) / "linked-workspace")
+                runner.prepare_workspace(ROOT, plugin, case, Path(temporary) / "linked-workspace")
 
             (linked / "SKILL.md").unlink()
             with self.assertRaisesRegex(ValueError, "missing SKILL.md"):
-                runner.prepare_workspace(ROOT, DELIVERY, case, Path(temporary) / "missing-workspace")
+                runner.prepare_workspace(ROOT, plugin, case, Path(temporary) / "missing-workspace")
 
     def test_unmapped_case_skills_keep_production_resolution(self):
         case = eval_case(skills=("specs", "requirements"))
 
         with tempfile.TemporaryDirectory() as temporary:
+            plugin = make_sample_plugin(Path(temporary))
             prepared = runner.prepare_workspace(
-                ROOT, DELIVERY, case, Path(temporary) / "workspace"
+                ROOT, plugin, case, Path(temporary) / "workspace"
             )
 
             self.assertEqual(
                 (prepared.workspace / ".eval/skills/requirements/SKILL.md").read_text(encoding="utf-8"),
-                (DELIVERY / "skills/requirements/SKILL.md").read_text(encoding="utf-8"),
+                (plugin / "skills/requirements/SKILL.md").read_text(encoding="utf-8"),
             )
 
     def test_prepare_workspace_configures_eval_reviewer_identity(self):
         name, email = "Eval Reviewer", "eval-reviewer@example.invalid"
-        case = delivery_case("specs", 7)
 
         with tempfile.TemporaryDirectory() as temporary:
             temp = Path(temporary)
-            prepared = runner.prepare_workspace(ROOT, DELIVERY, case, temp / "workspace")
+            plugin = make_sample_plugin(temp)
+            case = plugin_case(plugin, "specs", 7)
+            prepared = runner.prepare_workspace(ROOT, plugin, case, temp / "workspace")
             (temp / "state").mkdir()
 
             for key, value in (("user.name", name), ("user.email", email)):
@@ -566,11 +666,12 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), value)
 
     def test_prepare_workspace_commits_baseline_and_leaves_working_fixtures(self):
-        case = delivery_case("specs", 7)
-
         with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            case = plugin_case(plugin, "specs", 7)
             prepared = runner.prepare_workspace(
-                ROOT, DELIVERY, case, Path(temporary) / "workspace"
+                ROOT, plugin, case, temp / "workspace"
             )
 
             self.assertTrue(
@@ -582,6 +683,7 @@ class WorkspaceTests(unittest.TestCase):
             self.assertFalse(
                 (prepared.workspace / ".eval/skills/specs/evals").exists()
             )
+            self.assertTrue((prepared.workspace / "baseline.txt").is_file())
             self.assertTrue(
                 (prepared.workspace / "docs/specs/approved-spec.md").is_file()
             )
@@ -590,16 +692,18 @@ class WorkspaceTests(unittest.TestCase):
 
             evidence = runner.collect_evidence(prepared)
 
+            self.assertNotIn("baseline.txt", evidence["status"])
             self.assertIn("docs/specs/approved-spec.md", evidence["status"])
             self.assertIn("README.md", evidence["status"])
             self.assertNotIn(".eval/skills", evidence["status"])
 
     def test_evidence_distinguishes_commits_from_remaining_work(self):
-        case = delivery_case("specs", 7)
-
         with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            case = plugin_case(plugin, "specs", 7)
             prepared = runner.prepare_workspace(
-                ROOT, DELIVERY, case, Path(temporary) / "workspace"
+                ROOT, plugin, case, temp / "workspace"
             )
             run_text(
                 [
@@ -619,14 +723,15 @@ class WorkspaceTests(unittest.TestCase):
             self.assertNotIn("docs/specs/approved-spec.md", evidence["status"])
 
     def test_agy_workspace_disables_inherited_customizations(self):
-        case = delivery_case("requirements", 1)
-
         with tempfile.TemporaryDirectory() as temporary:
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            case = plugin_case(plugin, "requirements", 1)
             prepared = runner.prepare_workspace(
                 ROOT,
-                DELIVERY,
+                plugin,
                 case,
-                Path(temporary) / "workspace",
+                temp / "workspace",
                 "agy",
             )
             agent = (
@@ -638,7 +743,6 @@ class WorkspaceTests(unittest.TestCase):
             self.assertNotIn("superstore-eval", runner.collect_evidence(prepared)["status"])
 
     def test_run_case_redacts_credential_leaks_and_discards_workspace(self):
-        case = delivery_case("requirements", 1)
         secret = "subscription-token-123456"
 
         def fake_seed(host, state, home):
@@ -664,15 +768,18 @@ class WorkspaceTests(unittest.TestCase):
             return 0, stdout, "", 0.1
 
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "results"
-            home = Path(temporary) / "home"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            case = plugin_case(plugin, "requirements", 1)
+            output = temp / "results"
+            home = temp / "home"
             with (
                 mock.patch.object(runner, "seed_auth", side_effect=fake_seed),
                 mock.patch.object(runner, "run_turn", side_effect=fake_turn),
             ):
                 result = runner.run_case(
                     ROOT,
-                    DELIVERY,
+                    plugin,
                     case,
                     "codex",
                     output,
@@ -752,19 +859,21 @@ class WorkspaceTests(unittest.TestCase):
             return 0, stdout, "", 0.1
 
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "results"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            output = temp / "results"
             with (
                 mock.patch.object(runner, "seed_auth", side_effect=fake_seed),
                 mock.patch.object(runner, "run_turn", side_effect=fake_turn),
             ):
                 result = runner.run_case(
                     ROOT,
-                    DELIVERY,
+                    plugin,
                     case,
                     "codex",
                     output,
                     60,
-                    home=Path(temporary) / "home",
+                    home=temp / "home",
                 )
 
             first_trace = result["turns"][0]["provider_trace"]
@@ -998,14 +1107,16 @@ class ParallelRunnerTests(unittest.TestCase):
 
         for bump in (True, False):
             with tempfile.TemporaryDirectory() as temporary, self.subTest(bump=bump):
+                temp = Path(temporary)
+                plugin = make_sample_plugin(temp)
                 with (
                     mock.patch.object(runner, "seed_auth", side_effect=fake_seed),
                     mock.patch.object(runner, "run_turn", side_effect=fake_turn(bump)),
                     mock.patch.object(runner, "persist_auth"),
                 ):
                     result = runner.run_case(
-                        ROOT, DELIVERY, case, "codex", Path(temporary) / "results", 60,
-                        home=Path(temporary) / "home",
+                        ROOT, plugin, case, "codex", temp / "results", 60,
+                        home=temp / "home",
                     )
                 self.assertEqual(result["refreshed_login"], bump)
 
@@ -1062,14 +1173,16 @@ class ParallelRunnerTests(unittest.TestCase):
             return 0, stdout, "", 0.1
 
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "results"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            output = temp / "results"
             with (
                 mock.patch.object(runner, "seed_auth", side_effect=fake_seed),
                 mock.patch.object(runner, "run_turn", side_effect=fake_turn) as turns,
                 mock.patch.object(runner, "persist_auth") as persisted,
             ):
                 result = runner.run_case(
-                    ROOT, DELIVERY, case, "codex", output, 60, home=Path(temporary) / "home"
+                    ROOT, plugin, case, "codex", output, 60, home=temp / "home"
                 )
             self.assertTrue((output / "codex/requirements-1/result.json").is_file())
 
@@ -1118,10 +1231,12 @@ class ParallelRunnerTests(unittest.TestCase):
     def test_summary_has_the_new_fields_in_host_then_case_order(self):
         runs = FakeRuns(duration=lambda case: 0.01 * (4 - case.identifier))
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "results"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            output = temp / "results"
             code, stdout = self.main_with_fakes(
-                ["--skill", "specs", "--case", "1", "--case", "2", "--case", "3",
-                 "--host", "claude", "--host", "codex"],
+                ["--plugin", str(plugin), "--skill", "specs", "--case", "1",
+                 "--case", "2", "--case", "3", "--host", "claude", "--host", "codex"],
                 runs, output,
             )
             summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
@@ -1308,12 +1423,17 @@ class ParallelRunnerTests(unittest.TestCase):
 
         runs = mock.Mock(side_effect=interrupted_run)
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "results"
+            temp = Path(temporary)
+            plugin = make_sample_plugin(temp)
+            output = temp / "results"
             with (
                 mock.patch.object(runner, "remove_container", side_effect=fake_remove),
                 self.assertRaises(SystemExit) as raised,
             ):
-                self.main_with_fakes(["--skill", "specs", "--host", "claude"], runs, output)
+                self.main_with_fakes(
+                    ["--plugin", str(plugin), "--skill", "specs", "--host", "claude"],
+                    runs, output,
+                )
             self.assertFalse((output / "summary.json").exists())
 
         self.assertEqual(raised.exception.code, 128 + signal.SIGTERM)
