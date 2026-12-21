@@ -1,4 +1,4 @@
-"""Shared helpers for plugin discovery and SKILL.md validation."""
+"""Shared helpers for plugin discovery, link checks, and SKILL.md validation."""
 
 from __future__ import annotations
 
@@ -6,11 +6,14 @@ import datetime
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
+from markdown_it import MarkdownIt
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+VENDORED_DOCUMENTS = frozenset({"okf-spec.md", "okf-LICENSE.md"})
 
 ALLOWED_FRONTMATTER_KEYS = frozenset(
     {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
@@ -29,6 +32,7 @@ XML_HTML_TAG_RE = re.compile(
     r"|\?[A-Za-z][^>]*"
     r")>"
 )
+_MARKDOWN_PARSER = MarkdownIt("commonmark")
 
 
 class FrontmatterError(ValueError):
@@ -41,6 +45,114 @@ def discover_plugin_dirs(root: Path = ROOT) -> list[Path]:
     if not plugins_root.is_dir():
         raise ValueError(f"missing plugins directory: {plugins_root}")
     return sorted(path for path in plugins_root.iterdir() if path.is_dir())
+
+
+def discover_skill_files(root: Path = ROOT) -> list[Path]:
+    """Return sorted SKILL.md paths across all plugins in root, skipping evals."""
+    return sorted(
+        path
+        for plugin_dir in discover_plugin_dirs(root)
+        for path in collect_skill_files(plugin_dir)
+    )
+
+
+class _MarkdownReferences(dict[str, dict[str, Any]]):
+    """Reference map that skips footnotes and tracks which definitions were used."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.used: set[str] = set()
+
+    def __setitem__(self, key: str, value: dict[str, Any]) -> None:
+        # CommonMark has no footnote syntax, so single-word `[^1]: note` parses as a ref def.
+        if key.startswith("^"):
+            return
+        super().__setitem__(key, value)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        value = super().get(key, default)
+        if value is not default:
+            self.used.add(key)
+        return value
+
+
+def _strip_optional_frontmatter(text: str) -> str:
+    """Drop a leading YAML frontmatter block when present so prose parsing ignores it."""
+    normalized = text.replace("\r\n", "\n")
+    lines = normalized.split("\n")
+    if not lines or lines[0] != "---":
+        return normalized
+    for idx in range(1, len(lines)):
+        if lines[idx] == "---":
+            try:
+                data = yaml.safe_load("\n".join(lines[1:idx]))
+            except yaml.YAMLError:
+                return normalized
+            if isinstance(data, dict) and all(isinstance(k, str) for k in data):
+                return "\n".join(lines[idx + 1 :])
+            return normalized
+    return normalized
+
+
+def _decode_relative_href(href: str) -> str | None:
+    """Return a URL-decoded relative path for href, or None for non-relative targets."""
+    if not href:
+        return None
+    parts = urlsplit(href)
+    if parts.scheme or parts.netloc:
+        return None
+    return unquote(parts.path) or None
+
+
+def extract_relative_link_targets(text: str) -> list[tuple[str, str]]:
+    """Return (raw_href, decoded_path) pairs for relative Markdown links outside code."""
+    body = _strip_optional_frontmatter(text)
+    refs = _MarkdownReferences()
+    tokens = _MARKDOWN_PARSER.parse(body, {"references": refs})
+
+    hrefs: list[str] = []
+
+    def walk(nodes: list[Any]) -> None:
+        for token in nodes:
+            if token.type == "link_open":
+                href = token.attrGet("href")
+                if isinstance(href, str):
+                    hrefs.append(href)
+            elif token.type == "image":
+                src = token.attrGet("src")
+                if isinstance(src, str):
+                    hrefs.append(src)
+            if token.children:
+                walk(token.children)
+
+    walk(tokens)
+    for key, ref in refs.items():
+        if key not in refs.used:
+            href = ref.get("href")
+            if isinstance(href, str):
+                hrefs.append(href)
+
+    targets: list[tuple[str, str]] = []
+    for href in hrefs:
+        path_part = _decode_relative_href(href)
+        if path_part is not None:
+            targets.append((href, path_part))
+    return targets
+
+
+def path_exits_root_lexically(base_dir: Path, root: Path, raw_rel: str) -> bool:
+    """Return True if raw_rel traverses above root even if it later re-enters root."""
+    depth = len(base_dir.resolve().relative_to(root.resolve()).parts)
+    for part in re.split(r"[/\\]", raw_rel):
+        if part in {"", "."}:
+            continue
+        if part == "..":
+            depth -= 1
+            if depth < 0:
+                return True
+        else:
+            depth += 1
+    return False
 
 
 def _is_in_evals(path: Path, base: Path) -> bool:
@@ -59,13 +171,65 @@ def collect_skill_files(plugin_root: Path) -> list[Path]:
     )
 
 
-def discover_skill_files(root: Path = ROOT) -> list[Path]:
-    """Return sorted SKILL.md paths across all plugins in root, skipping evals."""
-    return sorted(
-        path
-        for plugin_dir in discover_plugin_dirs(root)
-        for path in collect_skill_files(plugin_dir)
-    )
+def collect_reference_files(
+    plugin_root: Path, *, include_vendored: bool = True
+) -> list[Path]:
+    """Return sorted reference Markdown files at plugin and skill level."""
+    found: list[Path] = []
+    plugin_refs = plugin_root / "references"
+    if plugin_refs.is_dir():
+        found.extend(
+            path
+            for path in plugin_refs.rglob("*.md")
+            if path.is_file() and not _is_in_evals(path, plugin_root)
+        )
+    skills_dir = plugin_root / "skills"
+    if skills_dir.is_dir():
+        for skill_dir in sorted(skills_dir.iterdir()):
+            if not skill_dir.is_dir() or skill_dir.name == "evals":
+                continue
+            skill_refs = skill_dir / "references"
+            if skill_refs.is_dir():
+                found.extend(
+                    path
+                    for path in skill_refs.rglob("*.md")
+                    if path.is_file() and not _is_in_evals(path, plugin_root)
+                )
+    if not include_vendored:
+        found = [path for path in found if path.name not in VENDORED_DOCUMENTS]
+    return sorted(set(found))
+
+
+def find_link_issues(
+    plugin_root: Path, *, documents: list[Path] | None = None
+) -> list[str]:
+    """Return broken or escaping relative links for documents inside plugin_root."""
+    plugin_resolved = plugin_root.resolve()
+    if documents is None:
+        documents = [
+            *collect_skill_files(plugin_root),
+            *collect_reference_files(plugin_root, include_vendored=False),
+        ]
+    issues: list[str] = []
+    for doc in documents:
+        rel_doc = doc.relative_to(plugin_root).as_posix()
+        text = doc.read_text(encoding="utf-8")
+        for raw_target, path_part in extract_relative_link_targets(text):
+            if path_part.startswith("/"):
+                issues.append(f"{rel_doc}: absolute link {raw_target!r} escapes plugin root")
+                continue
+            target_resolved = (doc.parent / path_part).resolve()
+            if (
+                path_exits_root_lexically(doc.parent, plugin_resolved, path_part)
+                or target_resolved == plugin_resolved
+                or not target_resolved.is_relative_to(plugin_resolved)
+            ):
+                issues.append(f"{rel_doc}: link {raw_target!r} escapes plugin root")
+            elif not target_resolved.is_file():
+                issues.append(
+                    f"{rel_doc}: link {raw_target!r} does not resolve to an existing file"
+                )
+    return issues
 
 
 # --- Strict SKILL.md YAML frontmatter parser ---
