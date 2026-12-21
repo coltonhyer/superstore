@@ -18,7 +18,7 @@ Run both before publishing a change; CI runs them on every pull request to
 `main`, on Ubuntu and macOS:
 
 ```sh
-python3 -m unittest discover -s tests
+uv run --with pyyaml==6.0.5 python3 -m unittest discover -s tests
 uvx rumdl@0.3.2 check --no-cache .
 ```
 

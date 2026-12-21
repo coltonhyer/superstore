@@ -51,7 +51,7 @@ tests/test_marketplace.py
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests
+uv run --with pyyaml==6.0.5 python3 -m unittest discover -s tests
 ```
 
 Delivery also includes live, cross-host behavioral evals. See
