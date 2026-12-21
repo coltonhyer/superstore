@@ -148,7 +148,7 @@ runnable with `--plugin plugins/maintenance`. Structural and runner tests do not
 call an agent:
 
 ```sh
-uv run --with pyyaml==6.0.5 python3 -m unittest discover -s tests
+uv run --with pyyaml==6.0.5 --with markdown-it-py==4.4.0 python3 -m unittest discover -s tests
 ```
 
 List the live cases, or run one case across the supported hosts:
