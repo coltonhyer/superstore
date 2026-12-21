@@ -49,7 +49,9 @@ jobs:
           echo "$RUNNER_TEMP/jj" >> "$GITHUB_PATH"
 
       - name: Unit tests
-        run: python3 -m unittest discover -s tests
+        run: |
+          python3 -m pip install pyyaml==6.0.5
+          python3 -m unittest discover -s tests
 
       - name: rumdl
         run: |

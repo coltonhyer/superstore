@@ -97,7 +97,7 @@ that workflow.
 Structural checks run without invoking an agent:
 
 ```sh
-python3 -m unittest discover -s tests
+uv run --with pyyaml==6.0.5 python3 -m unittest discover -s tests
 python3 scripts/run_skill_evals.py --plugin plugins/maintenance --list
 ```
 
