@@ -3,7 +3,7 @@ type: spec
 title: "Plans, execution, and handoff history"
 description: "Defines how the delivery plugin validates approved specs, uses optional plans for complex work, executes directly to completion, verifies real behavior end-to-end, and summarizes results."
 status: stable
-verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-24T01:30:03Z }
 tags: [delivery-plugin, implementation-planning, code-review, verification, agent-skills]
 references: [docs/specs/okf-documents.md, docs/specs/specifications.md, docs/specs/review-loop.md, docs/specs/autonomous-execution.md]
 ---
@@ -100,6 +100,6 @@ Out of scope:
 1. WHEN implementation work finishes THEN the system SHALL run whole-change verification and the completion review gate under `docs/specs/review-loop.md`
 2. The system SHALL NOT report a change ready while any required check failed, is stale, or could not run, or without a clean completion review
 3. WHEN finishing a change THEN the system SHALL deliver a concise completion summary covering what changed, checks run and results, known limits, incidental pre-existing fixes, and any autonomous decisions (`docs/specs/autonomous-execution.md`)
-4. WHEN finishing a substantial multi-part change, an autonomous run, or when asked for a durable record THEN the system SHALL write one `type: handoff` note in the notes folder citing implemented specs and any plan by repository path or external identity
-5. A handoff note SHALL summarize checks run and results, review outcomes, incidental pre-existing fixes, known limits, and any autonomous decisions under `docs/specs/autonomous-execution.md`
-6. WHEN a handoff note is written THEN the system SHALL commit it cleanly without unrelated files, leaving the note intact and reporting the failure without claiming completion if committing fails
+4. WHEN finishing a substantial multi-part change, an autonomous run (including a spec-only or plan-only run), or when asked for a durable record THEN the system SHALL write one `type: handoff` note in the notes folder citing relevant or implemented specs and any plan by repository path or external identity
+5. A handoff note SHALL summarize applicable checks run and results, review outcomes, incidental pre-existing fixes, known limits, and any autonomous decisions under `docs/specs/autonomous-execution.md`
+6. WHEN a completion handoff note is written THEN the system SHALL commit it cleanly without unrelated files, leaving the note intact and reporting the failure without claiming completion if committing fails
