@@ -3,7 +3,7 @@ type: spec
 title: "Living specifications"
 description: "Defines how the delivery plugin turns approved requirements into short living specifications organized by enduring domain."
 status: stable
-verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-24T01:30:03Z }
 tags: [delivery-plugin, specifications, requirements, agent-skills]
 references: [docs/specs/okf-documents.md, docs/specs/review-loop.md, docs/specs/plan-execution.md, docs/specs/autonomous-execution.md]
 ---
@@ -124,5 +124,5 @@ Out of scope:
 4. WHEN a whole-change `Definition of done` reaches the spec stage THEN the system SHALL turn its lasting observable criteria into acceptance criteria and pass its change checks to implementation and verification (`docs/specs/plan-execution.md`)
 5. WHEN a question about current repository behavior can be answered from the repository THEN the system SHALL answer it from the repository before asking the user
 6. WHEN a user brings a change or bug fix THEN the system SHALL include in the summary what happens today, or "nothing handles this today" for a new feature, beside what changes
-7. WHILE in interactive mode, the system SHALL obtain explicit user approval of the requirements summary before drafting a material spec change, unless the user explicitly approves a spec draft with an unedited clean review (`docs/specs/review-loop.md`)
+7. WHILE in interactive mode, the system SHALL obtain explicit user approval of the requirements summary before drafting a material spec change, unless the user explicitly approves an existing spec draft
 8. WHILE gathering requirements, the system SHALL search document folders only when earlier documents are plausibly relevant to the request

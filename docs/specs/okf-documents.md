@@ -3,7 +3,7 @@ type: spec
 title: "Open Knowledge Format documents"
 description: "Defines the compact OKF v0.2 frontmatter schema, document folders, discovery and lifecycle gotchas, approval commits, and non-binding notes for the delivery plugin."
 status: stable
-verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-24T01:30:03Z }
 tags: [delivery-plugin, okf, specifications, implementation-planning, agent-skills]
 references: [docs/specs/specifications.md, docs/specs/review-loop.md, docs/specs/plan-execution.md, docs/specs/autonomous-execution.md]
 ---
@@ -17,8 +17,7 @@ plain Markdown file with standard Open Knowledge Format (OKF) v0.2 YAML
 frontmatter stored in predictable repository folders under Git or Jujutsu.
 This spec states the small local schema, folder defaults, and lifecycle gotchas
 that keep documents consistent across runs. In this spec, "the system" means the
-`delivery` plugin's skills, and a document is "current" when its `status` is
-`stable` or absent.
+`delivery` plugin's skills; a `spec`, `handoff`, or `note` is "current" when its `status` is `stable` or absent, while a `plan` is "current" only when its `status` is `stable`.
 
 Out of scope:
 
@@ -58,8 +57,8 @@ Out of scope:
 
 #### Acceptance Criteria
 
-1. The system SHALL promote a spec or plan to `status: stable` only upon explicit human approval or clean independent review in authorized autonomous mode (`docs/specs/autonomous-execution.md`)
-2. WHEN a spec or plan receives explicit human approval or clean autonomous review THEN the system SHALL promote it to `status: stable`, record `verified`, and retire completed `supersedes` targets
+1. The system SHALL promote a spec or plan to `status: stable` only after any required review passes (`docs/specs/review-loop.md`) and either explicit human approval of the current text (with no later material edit) or clean independent review in authorized autonomous mode (`docs/specs/autonomous-execution.md`)
+2. WHEN a spec or plan clears any required review (`docs/specs/review-loop.md`) and has explicit human approval of the current text (with no later material edit) or clean autonomous review THEN the system SHALL promote it to `status: stable`, record `verified`, and retire completed `supersedes` targets
 3. WHEN a spec or plan is promoted THEN the system SHALL commit only the approved document and any targets retired by that promotion without asking again
 4. IF an approval commit fails THEN the system SHALL preserve the changed files in place and report the document as uncommitted and not ready for downstream use
 5. WHEN recording `verified` THEN the system SHALL write `{ by: human:<name>, at: <UTC> }` from version-control config when available (omitting `verified` cleanly if unset) or `{ by: process:delivery-autonomous, at: <UTC> }` for autonomous mode

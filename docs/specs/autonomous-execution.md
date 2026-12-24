@@ -3,7 +3,7 @@ type: spec
 title: "Opt-in autonomous execution and decision triage"
 description: "Defines interactive approval defaults, explicit autonomous opt-in gates, safe failure halts, and separated human-audit decision visibility across delivery."
 status: stable
-verified: { by: 'human:Colton Hyer', at: 2026-12-13T22:04:05Z }
+verified: { by: 'human:Colton Hyer', at: 2026-12-24T01:30:03Z }
 tags: [delivery-plugin, autonomous-execution, specifications, implementation-planning, agent-skills]
 references: [docs/specs/okf-documents.md, docs/specs/specifications.md, docs/specs/review-loop.md, docs/specs/plan-execution.md]
 ---
@@ -22,10 +22,12 @@ In this spec, "the system" means the `delivery` plugin's skills. Interactive mod
 is the default, in which approval gates — requirements approval, spec
 approval, plan approval when a plan is used, and execution authorization (always
 separate after a plan, or a build request without one) — wait
-for explicit user sign-off. Autonomous mode is a run the user explicitly
-authorized to proceed through to completion without approval prompts.
-`Decisions for review` holds choices that change what is delivered, while
-`Tactical decisions` holds routine implementation choices made without asking.
+for explicit user sign-off. Autonomous mode is a run the user explicitly authorized to proceed through
+the requested stages without approval prompts. A "material choice" is a
+choice that changes delivered behavior, anything a caller can see, or scope
+beyond tests and documentation. `Decisions for review` holds material choices
+made without asking, while `Tactical decisions` holds consequential routine
+implementation choices made without asking.
 
 Out of scope:
 
@@ -56,16 +58,17 @@ Out of scope:
 1. WHILE in autonomous mode, the system SHALL require explicitly approved requirements before unattended spec drafting, halting if requirements are missing, unapproved, contradictory, or incomplete
 2. WHILE in autonomous mode, the system SHALL NOT skip explicit human approval when planning or building from a supplied repository spec lacking `status` or frontmatter, or a non-repository spec or plan, halting unless explicitly approved up front
 3. WHILE in autonomous mode, the system SHALL substitute a clean independent review (`docs/specs/review-loop.md`) for human approval before promoting a spec or plan with autonomous `verified` metadata (`docs/specs/okf-documents.md`)
-4. WHEN a spec (and plan, when used) is promoted in autonomous mode THEN the system SHALL proceed to execution without separate execution authorization
+4. WHEN a spec (and plan, when used) is promoted in autonomous mode and the request includes building THEN the system SHALL proceed to execution without separate execution authorization
+5. WHEN the final requested spec or plan is promoted in autonomous mode and the request does not include building THEN the system SHALL record the completion handoff (`docs/specs/plan-execution.md`) and stop without starting implementation
 
-### R3: Conservative choices, safe halts, and decision visibility
+### R3: Material choices, safe halts, and decision visibility
 
-**User Story:** As a user, I want unattended runs to pick conservative options, halt cleanly on failures, and separate product choices from routine ones, so that I can audit fast.
+**User Story:** As a user, I want unattended runs to make low-risk material choices, halt cleanly on blockers, and record decisions in durable handoffs, so that I can audit fast without digging through logs.
 
 #### Acceptance Criteria
 
-1. WHEN a choice needs user intent in autonomous mode (except an unresolved final-round blocker, which halts) THEN the system SHALL take the most conservative option satisfying approved requirements and re-review any resulting spec, plan, or code edit
-2. IF an entry or approval gate fails, a review halts (`docs/specs/review-loop.md`), a promotion commit fails, or required verification fails THEN the system SHALL halt without claiming readiness, leaving any unpromoted `draft` or failed edits intact
-3. WHEN an autonomous run halts THEN the system SHALL report the blocker and include every accumulated `Decisions for review` entry in full
-4. The system SHALL list choices that change delivered behavior, scope beyond tests or documentation, or caller-visible behavior under `Decisions for review` (question, options, choice, reason, and evidence) in stage reports and any handoff note
-5. The system SHALL list consequential routine implementation choices under `Tactical decisions`, one line each with evidence, in autonomous stage reports and any handoff note
+1. WHEN a material choice needs user intent in autonomous mode (except an unresolved final-round blocker, which halts) THEN the system SHALL take the lowest-risk option satisfying approved requirements — preserving existing external behavior outside the change, avoiding irreversible commitments, and leaving out unrequested scope — and re-review any resulting spec, plan, or code edit
+2. IF an entry or approval gate fails, a review halts (`docs/specs/review-loop.md`), a promotion or handoff commit fails, or required verification fails THEN the system SHALL halt without claiming readiness, leaving any unpromoted `draft`, uncommitted promotion, uncommitted handoff, or failed edits intact
+3. WHEN an autonomous run halts THEN the system SHALL write the blocker and any accumulated `Decisions for review` entry in full to an uncommitted `type: handoff` document in the notes folder (updating an existing uncommitted handoff for this run rather than creating a second) and to the final response
+4. The system SHALL list every material choice made without asking under `Decisions for review` (question, options, choice, reason, and evidence) in the run's final response and handoff note, omitting the section when empty
+5. The system SHALL list consequential routine implementation choices under `Tactical decisions`, one line each with evidence, in the run's final response and handoff note, omitting the section when empty
